@@ -1,0 +1,106 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:latest
+    container_name: postgres
+    environment:
+      POSTGRES_USER: dbadmin
+      POSTGRES_PASSWORD: Secur3P@ss!
+      POSTGRES_DB: appdb
+    ports:
+      - "6543:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: Pg@dmin123!
+    ports:
+      - "5051:80"
+    depends_on:
+      - postgres
+    networks:
+      - backend
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql
+    container_name: zabbix-server
+    environment:
+      DB_SERVER_HOST: postgres
+      POSTGRES_USER: dbadmin
+      POSTGRES_PASSWORD: Secur3P@ss!
+      POSTGRES_DB: appdb
+    ports:
+      - "10051:10051"
+    depends_on:
+      - postgres
+    networks:
+      - backend
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql
+    container_name: zabbix-web
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      DB_SERVER_HOST: postgres
+      POSTGRES_USER: dbadmin
+      POSTGRES_PASSWORD: Secur3P@ss!
+      POSTGRES_DB: appdb
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+      - zabbix-server
+    networks:
+      - backend
+
+  django:
+    build: ./django
+    container_name: django_app
+    environment:
+      SECRET_KEY: 'django-insecure-xyz123'
+      DB_NAME: appdb
+      DB_USER: dbadmin
+      DB_PASSWORD: Secur3P@ss!
+      DB_HOST: postgres
+      DB_PORT: 5432
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+    networks:
+      - backend
+
+  nginx:
+    image: nginx:latest
+    container_name: nginx
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+      - ./nginx/ssl:/etc/nginx/ssl
+      - ./django/static:/app/static
+    depends_on:
+      - django
+      - zabbix-web
+    networks:
+      - backend
+
+volumes:
+  postgres_data:
+    driver: local
+    driver_opts:
+      type: none
+      device: /opt/docker_stack/postgres/data
+      o: bind
+
+networks:
+  backend:
+    driver: bridge
